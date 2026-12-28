@@ -3,7 +3,7 @@
   'use strict';
 
   // 雲端後端（Apps Script 網頁應用程式）。公開沒關係：一般查詢只有遮蔽過的姓名，其他都要管理密碼。
-  var API = '';
+  var API = 'https://script.google.com/macros/s/AKfycbyvE7hM7iuBOy5925-2W6X78yFWHOLG9yA-Zp7AWF6Eet4axFRklMJhCLZMxMNiPW85/exec';
   // 在自己電腦測試時可改用模擬後端：localStorage 的 sl.api
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) API = ls('sl.api') || API;
 
