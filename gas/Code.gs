@@ -45,10 +45,22 @@ var HAS_PHOTO = 'i01 i02 i05 i06 i07 i08 i09 i10 i11 i12 i14 i15 i16 i17 i19 i20
 
 function setup() {
   var ss = getSs_();
+  upgrade_(ss);
   logSheet_(ss); itemSheet_(ss); adminPin_(); secret_();
   rebuild_(ss);
   Logger.log('試算表：' + ss.getUrl());
   return ss.getUrl();
+}
+
+// 第一版的試算表沒有照片欄，補上內建照片；已經有照片欄就不動
+function upgrade_(ss) {
+  var old = ss.getSheetByName('庫存現況'), sh = ss.getSheetByName(ITEMS), n = sh ? sh.getLastRow() - 1 : 0;
+  if (old && !ss.getSheetByName(STOCK)) old.setName(STOCK);
+  if (n < 1 || sh.getRange(1, 7).getValues()[0][0] !== '') return;
+  head_(sh, 1, ITEM_HEAD);
+  sh.getRange(2, 7, n, 1).setValues(sh.getRange(2, 1, n, 1).getValues().map(function (r) {
+    return [HAS_PHOTO.indexOf(String(r[0])) >= 0 ? 'img/' + r[0] + '.jpg' : ''];
+  }));
 }
 
 // ---------- 入口 ----------

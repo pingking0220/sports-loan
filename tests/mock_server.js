@@ -23,7 +23,7 @@ function create() {
       self.clearContent = () => self.setValues(Array.from({ length: nr }, () => Array(nc).fill('')));
       return self;
     },
-    setFrozenRows() {}, setColumnWidth() {}, setColumnWidths() {}, hideColumns() {}, clear() { this.cells = []; }
+    setName(n) { this.name = n; return this; }, setFrozenRows() {}, setColumnWidth() {}, setColumnWidths() {}, hideColumns() {}, clear() { this.cells = []; }
   };
   const sheets = [], props = {}, cache = {};
   const ss = { getSheetByName: n => sheets.find(s => s.name === n) || null, insertSheet: (n, i) => { const s = new Sheet(n); sheets.splice(i === undefined ? sheets.length : i, 0, s); return s; }, getUrl: () => 'mock', getId: () => 'mock' };

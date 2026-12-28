@@ -69,5 +69,14 @@ ok('換照片：只留最新一張，品項指到新版本', Object.keys(ph).len
 ok('存品項後照片還在', m.post({ action: 'config', token: T, items: r.items }).items.find(i => i.id === 'i03').photo === 'up:' + ph.i03.v);
 for (let i = 0; i < 8; i++) m.post({ action: 'login', pin: '0' });
 ok('連錯 8 次鎖住', /太多次/.test(m.post({ action: 'login', pin: '246810' }).error));
+// 第一版試算表（沒有照片欄、庫存現況）升級
+const v1 = create(); v1.setup();
+const its = v1.sheets.find(s => s.name === '品項'), stk = v1.sheets.find(s => s.name === '品項借出');
+its.cells = its.cells.map(x => x.slice(0, 6)); its.cells[1][3] = '改過名的籃球'; stk.name = '庫存現況';
+v1.setup();
+const its2 = v1.get({ action: 'state' }).items;
+ok('舊試算表升級：補照片、保留原本修改', its2.length === 45 && its2[0].name === '改過名的籃球' && its2[0].photo === 'img/i01.jpg' && its2[2].photo === '' && v1.sheets.filter(s => s.name === '品項借出').length === 1 && !v1.sheets.some(s => s.name === '庫存現況'));
+its.cells[1][6] = ''; v1.setup();
+ok('已升級過的不會再動照片', v1.get({ action: 'state' }).items[0].photo === '');
 console.log(bad ? bad + ' 項失敗' : '全部通過');
 process.exit(bad ? 1 : 0);
