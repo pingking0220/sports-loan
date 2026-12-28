@@ -68,11 +68,11 @@
   // ---------- 雲端 ----------
   var sync = { busy: false, again: false, ok: 0, err: '' }, syncT = 0;
 
-  function call(opt) {
+  function call(opt, what) {
     if (!API) return Promise.reject(new Error('還沒有設定雲端後端'));
     var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 25000);
     // 字串內容＝text/plain，不會觸發 CORS 預檢，Apps Script 才收得到
-    var req = opt ? fetch(API, { method: 'POST', body: JSON.stringify(opt), signal: ctl.signal }) : fetch(API + '?action=state', { signal: ctl.signal });
+    var req = opt ? fetch(API, { method: 'POST', body: JSON.stringify(opt), signal: ctl.signal }) : fetch(API + '?action=' + (what || 'state'), { signal: ctl.signal });
     return req.then(function (r) { return r.json(); }, function () { throw new Error('連不上網路'); }).then(function (j) {
       clearTimeout(t);
       if (!j || !j.ok) { var e = new Error((j && j.error) || '雲端回應錯誤'); e.auth = j && j.auth; throw e; }
@@ -87,6 +87,7 @@
     var mine = lines.filter(function (l) { return dirty[l.id]; });
     lines = j.lines.filter(function (l) { return !dirty[l.id]; }).concat(mine);
     trimCart();
+    loadPhotos();
   }
 
   // 平板上只暫存還沒送到雲端的借還動作
@@ -112,7 +113,25 @@
   }
 
   // ---------- 主畫面 ----------
-  var cat = '', cart = {}, person = null, role = '學生', grade = 0, klass = 0, seat = '';
+  var cat = '', find = '', cart = {}, person = null, role = '學生', grade = 0, klass = 0, seat = '';
+
+  // 有照片用照片，沒有或載不到就用圖示
+  var badPhoto = {}, uploads = {}, photoT = 0;
+  function src(i) {
+    if (!i || !i.photo) return '';
+    if (i.photo.slice(0, 3) !== 'up:') return badPhoto[i.photo] ? '' : i.photo;
+    var u = uploads[i.id];
+    return u && 'up:' + u.v === i.photo ? u.data : '';
+  }
+  // 自己拍的照片存在試算表：只有換過照片時才重新下載
+  function loadPhotos() {
+    if (Date.now() - photoT < 20e3 || !items.some(function (i) { return /^up:/.test(i.photo) && !src(i); })) return;
+    photoT = Date.now();
+    call(null, 'photos').then(function (j) { uploads = j.photos; ls('sl.photos', JSON.stringify(uploads)); render(); }, function () {});
+  }
+  function pic(i) {
+    return src(i) ? '<img class="ic" src="' + esc(src(i)) + '" alt="" decoding="sync" data-icon="' + esc(i.icon) + '">' : '<span class="ic" aria-hidden="true">' + esc(i ? i.icon : '🏅') + '</span>';
+  }
 
   function outQty(id) { return lines.reduce(function (n, l) { return n + (l.item === id ? left(l) : 0); }, 0); }
   function maxQty(it) { return it.qty === null ? 999 : Math.max(0, it.qty - outQty(it.id)); }
@@ -134,17 +153,24 @@
       '</button><button data-s="1" data-id="' + esc(id) + '" aria-label="增加"' + (n >= max ? ' disabled' : '') + '>＋</button></div>';
   }
 
+  // 搜尋：不分大小寫與全形半形，空白隔開的每個詞都要符合；品項名稱或分類都找得到
+  function norm(s) { return String(s).normalize('NFKC').toLowerCase(); }
+  function hit(i) { var t = norm(i.name + ' ' + i.cat); return norm(find).split(/\s+/).every(function (w) { return t.indexOf(w) >= 0; }); }
+  function setFind(v) { find = v.trim(); if ($('find').value.trim() !== find) $('find').value = v; $('findX').hidden = !v; renderItems(); $('items').scrollTop = 0; }
+
   function renderItems() {
-    var cats = [];
+    var cats = [], list = items.filter(hit);
     items.forEach(function (i) { if (cats.indexOf(i.cat) < 0) cats.push(i.cat); });
     if (cats.indexOf(cat) < 0) cat = '';
+    $('cats').hidden = !!find;  // 搜尋時跨所有分類找
     $('cats').innerHTML = [''].concat(cats).map(function (c) { return '<button data-c="' + esc(c) + '"' + (c === cat ? ' class="on"' : '') + '>' + esc(c || '全部') + '</button>'; }).join('');
     $('items').innerHTML = !items.length ? '<div class="none-msg"><b>☁️</b>' + (sync.err ? '連不上雲端：' + esc(sync.err) + '<br>會自動重試' : '正在載入器材…') + '</div>' :
-      cats.filter(function (c) { return !cat || c === cat; }).map(function (c) {
-        return '<div class="ct">' + esc(c) + '</div><div class="grid">' + items.filter(function (i) { return i.cat === c; }).map(function (i) {
-          var n = cart[i.id] || 0, out = outQty(i.id), max = maxQty(i);
-          var sk = i.qty === null ? (out ? '借出 ' + out + ' ' + i.unit : '') : max ? '剩 ' + max + '／' + i.qty + ' ' + i.unit : '借完了';
-          return '<div class="it' + (n ? ' on' : '') + (max ? '' : ' none') + '"><button class="tap" data-add="' + esc(i.id) + '"><span class="ic" aria-hidden="true">' + esc(i.icon) + '</span><span class="nm">' + esc(i.name) +
+      !list.length ? '<div class="none-msg"><b>🔍</b>找不到「' + esc(find) + '」<br>換個字試試，例如「球」「繩」</div>' :
+      cats.filter(function (c) { return find ? list.some(function (i) { return i.cat === c; }) : !cat || c === cat; }).map(function (c) {
+        return '<div class="ct">' + esc(c) + '</div><div class="grid">' + list.filter(function (i) { return i.cat === c; }).map(function (i) {
+          var n = cart[i.id] || 0, max = maxQty(i);
+          var sk = i.qty === null ? '' : max ? '剩 ' + max + '／' + i.qty + ' ' + i.unit : '借完了';
+          return '<div class="it' + (n ? ' on' : '') + (max ? '' : ' none') + '"><button class="tap" data-add="' + esc(i.id) + '">' + pic(i) + '<span class="nm">' + esc(i.name) +
             '</span>' + (sk ? '<span class="sk">' + esc(sk) + '</span>' : '') + '</button>' + (n ? stepper(i.id, n, max) : '') + '</div>';
         }).join('') + '</div>';
       }).join('');
@@ -193,7 +219,7 @@
     $('pReturn').hidden = on; $('pBorrow').hidden = !on;
     if (!on) return;
     $('cart').innerHTML = ids.length ? items.filter(function (i) { return cart[i.id]; }).map(function (i) {
-      return '<div class="row"><span class="ic" aria-hidden="true">' + esc(i.icon) + '</span><span class="nm">' + esc(i.name) + '</span>' + stepper(i.id, cart[i.id], maxQty(i)) + '<span class="sub">' + esc(i.unit) + '</span></div>';
+      return '<div class="row">' + pic(i) + '<span class="nm">' + esc(i.name) + '</span>' + stepper(i.id, cart[i.id], maxQty(i)) + '<span class="sub">' + esc(i.unit) + '</span></div>';
     }).join('') : '<p class="note">請在器材清單點選要借的器材</p>';
     var g = cfg.auth === 'google';
     $('personBox').hidden = !person; $('whoBox').hidden = !!person;
@@ -217,6 +243,7 @@
     $('name').value = $('memo').value = $('bErr').textContent = '';
     if (document.activeElement) document.activeElement.blur();
     $('bScroll').scrollTop = 0;
+    find = $('find').value = ''; $('findX').hidden = true;
     render();
     if (needLogout) finishGoogle(click);
   }
@@ -260,7 +287,7 @@
       var l = by(r.id), max = l ? left(l) : 0, it = l && itemOf(l.item);
       if (!max) return '';
       r.n = Math.min(r.n, max); sum += r.n; all += max;
-      return '<div class="row"><span class="ic" aria-hidden="true">' + esc(it ? it.icon : '🏅') + '</span><span class="nm">' + esc(l.iname) + '<small>' + esc(when(l.outAt)) + ' 借，還有 ' + max + ' ' + esc(l.unit) + '沒還</small></span>' + stepper(r.id, r.n, max) + '</div>';
+      return '<div class="row">' + pic(it) + '<span class="nm">' + esc(l.iname) + '<small>' + esc(when(l.outAt)) + ' 借，還有 ' + max + ' ' + esc(l.unit) + '沒還</small></span>' + stepper(r.id, r.n, max) + '</div>';
     }).join('');
     $('rOk').disabled = !sum;
     $('rOk').textContent = sum && sum < all ? '歸還這些（還差 ' + (all - sum) + '）' : '歸還';
@@ -460,11 +487,36 @@
 
   function renderDraft() {
     var f = function (i, k, v, w, extra) { return '<td style="min-width:' + w + 'px"><input data-i="' + i + '" data-f="' + k + '" value="' + esc(v == null ? '' : v) + '" ' + (extra || '') + '></td>'; };
-    $('itTable').innerHTML = '<tr><th>圖示</th><th>品項</th><th>單位</th><th>總數量</th><th>分類</th><th>順序</th><th></th></tr>' + draft.map(function (d, i) {
-      return '<tr>' + f(i, 'icon', d.icon, 58, 'maxlength="8" aria-label="圖示"') + f(i, 'name', d.name, 170, 'maxlength="30" aria-label="品項"') + f(i, 'unit', d.unit, 66, 'maxlength="6" aria-label="單位"') +
-        f(i, 'qty', d.qty, 84, 'type="number" min="0" inputmode="numeric" placeholder="不限" aria-label="總數量"') + f(i, 'cat', d.cat, 110, 'maxlength="12" list="catList" aria-label="分類"') +
+    $('itTable').innerHTML = '<tr><th></th><th>品項</th><th>單位</th><th>分類</th><th>圖示</th><th>順序</th><th></th></tr>' + draft.map(function (d, i) {
+      return '<tr><td style="white-space:nowrap">' + pic(d) + ' <label class="btn cam" title="換照片">📷<input type="file" accept="image/*" data-photo="' + i + '" aria-label="換照片"></label>' + (d.photo ? '<button class="btn" data-nophoto="' + i + '" aria-label="移除照片">✕</button>' : '') + '</td>' + f(i, 'name', d.name, 170, 'maxlength="30" aria-label="品項"') + f(i, 'unit', d.unit, 66, 'maxlength="6" aria-label="單位"') +
+        f(i, 'cat', d.cat, 110, 'maxlength="12" list="catList" aria-label="分類"') + f(i, 'icon', d.icon, 58, 'maxlength="8" aria-label="圖示"') +
         '<td style="white-space:nowrap"><button class="btn" data-m="-1" data-i="' + i + '" aria-label="上移">↑</button> <button class="btn" data-m="1" data-i="' + i + '" aria-label="下移">↓</button></td><td><button class="btn" data-del="' + i + '">刪除</button></td></tr>';
     }).join('') + '<datalist id="catList">' + draft.map(function (d) { return d.cat; }).filter(function (c, i, a) { return c && a.indexOf(c) === i; }).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>';
+  }
+  // 拍照或選照片 → 縮小成小圖 → 存到試算表
+  function usePhoto(input) {
+    var d = draft[+input.dataset.photo], file = input.files[0];
+    if (!file) return;
+    if (!itemOf(d.id)) return toast('新品項請先按「儲存品項」，再換照片', true);
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function () {
+      var k = Math.min(1, 360 / Math.max(img.width, img.height)), c = document.createElement('canvas'), q = 0.85, data;
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      var x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      do { data = c.toDataURL('image/jpeg', q); q -= 0.1; } while (data.length > 45000 && q > 0.2);
+      toast('照片上傳中…');
+      adminCall({ action: 'photo', id: d.id, data: data }).then(function (j) {
+        apply(j);
+        d.photo = itemOf(d.id).photo;
+        uploads[d.id] = { v: d.photo.slice(3), data: data };
+        ls('sl.photos', JSON.stringify(uploads));
+        render(); renderDraft(); toast(d.name + ' 的照片已更換');
+      }, function () {});
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); toast('這個檔案不是圖片', true); };
+    img.src = url;
   }
   function saved(j, msg) { apply(j); render(); toast(msg); }
   function busy(btn, p) { btn.disabled = true; var done = function () { btn.disabled = false; }; p.then(done, done); }
@@ -494,7 +546,7 @@
     $('clock').textContent = (d.getMonth() + 1) + '/' + d.getDate() + '（' + WK[d.getDay()] + '）' + hm(now());
     if (signing) return;
     if (idle > 120e3 && (Object.keys(cart).length || person)) { resetBorrow(false); toast('太久沒有動作，已取消這次借用'); }
-    if (idle > 60e3) { hide('mReturn'); hide('mNum'); hide('mPin'); }
+    if (idle > 60e3) { if (find) setFind(''); hide('mReturn'); hide('mNum'); hide('mPin'); }
     if (idle > 5 * 60e3) { hide('mAdmin'); admin.token = ''; }
     if (document.visibilityState === 'visible' && Date.now() - Math.max(sync.ok, lastTry) > (idle < 5 * 60e3 ? 30e3 : 180e3)) { lastTry = Date.now(); syncNow(); }
   }
@@ -507,6 +559,14 @@
     on(id, function (e) { var b = e.target.closest('button[data-k]'); if (b) fn(b.dataset.k); });
   }
   var cartGet = function (id) { return { n: cart[id] || 0, max: maxQty(itemOf(id)) }; }, cartTitle = function (id) { return itemOf(id).name + ' 要借幾' + itemOf(id).unit.charAt(0) + '？'; };
+  document.addEventListener('error', function (e) {
+    var t = e.target;
+    if (t.tagName !== 'IMG' || !t.dataset.icon) return;
+    badPhoto[t.getAttribute('src')] = 1;
+    var s = document.createElement('span');
+    s.className = 'ic'; s.textContent = t.dataset.icon;
+    t.replaceWith(s);
+  }, true);
   document.addEventListener('pointerdown', active, true);
   document.addEventListener('keydown', active, true);
   document.addEventListener('click', function (e) {
@@ -514,6 +574,10 @@
     if (c) hide(c.closest('.modal').id);
     else if (e.target.classList.contains('modal') && e.target.id !== 'mAdmin') hide(e.target.id);
   });
+  // 注音還沒選字時先不篩選，選好字再找
+  on('find', function (e) { if (!e.isComposing) setFind(e.target.value); }, 'input');
+  on('find', function (e) { setFind(e.target.value); }, 'compositionend');
+  on('findX', function () { $('find').value = ''; setFind(''); });
   on('cats', function (e) { var b = e.target.closest('button'); if (b) { cat = b.dataset.c; renderItems(); $('items').scrollTop = 0; } });
   on('items', function (e) {
     if (onStep(e, cartGet, setQty, cartTitle)) return;
@@ -535,7 +599,7 @@
   pad('seatPad', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '⌫'], function (k) { seat = k === '⌫' ? seat.slice(0, -1) : (seat + k).slice(0, 2).replace(/^0/, ''); renderBorrow(); });
   on('btnGoogle', signIn);
   on('personBox', function (e) { if (e.target.id === 'notMe') { person = null; if (Object.keys(cart).length) render(); else resetBorrow(true); } });
-  ['name', 'memo'].forEach(function (id) { on(id, function (e) { if (e.key === 'Enter') e.target.blur(); }, 'keydown'); });
+  ['name', 'memo', 'find'].forEach(function (id) { on(id, function (e) { if (e.key === 'Enter') e.target.blur(); }, 'keydown'); });
   on('btnCancel', function () { resetBorrow(true); });
   on('btnOk', confirmBorrow);
   on('btnAdmin', askAdmin);
@@ -546,16 +610,18 @@
   on('logQ', renderLog, 'input');
   on('btnCsv', csv);
   on('logTable', function (e) { var b = e.target.closest('button[data-a]'); if (b) logAct(b); });
-  on('itTable', function (e) { var t = e.target; if (t.dataset.f) draft[+t.dataset.i][t.dataset.f] = t.dataset.f === 'qty' ? (t.value === '' ? null : Math.max(0, Math.floor(+t.value))) : t.value; }, 'input');
+  on('itTable', function (e) { if (e.target.dataset.photo) usePhoto(e.target); }, 'change');
+  on('itTable', function (e) { var t = e.target; if (t.dataset.f) draft[+t.dataset.i][t.dataset.f] = t.value; }, 'input');
   on('itTable', function (e) {
     var b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.del) draft.splice(+b.dataset.del, 1);
+    if (b.dataset.nophoto) draft[+b.dataset.nophoto].photo = '';
+    else if (b.dataset.del) draft.splice(+b.dataset.del, 1);
     else { var i = +b.dataset.i, j = i + +b.dataset.m; if (!draft[j]) return; var x = draft[i]; draft[i] = draft[j]; draft[j] = x; }
     renderDraft();
   });
   on('itAdd', function () {
-    draft.push({ id: '', icon: '🏅', name: '', unit: '個', qty: null, cat: draft.length ? draft[draft.length - 1].cat : '其他' });
+    draft.push({ id: '', icon: '🏅', name: '', unit: '個', qty: null, photo: '', cat: draft.length ? draft[draft.length - 1].cat : '其他' });
     renderDraft();
     $('itTable').querySelector('tr:last-of-type [data-f=name]').focus();
   });
@@ -568,6 +634,7 @@
   try {
     var c = JSON.parse(ls('sl.cache') || 'null');
     if (c && c.items) { cfg = c.config; items = c.items; }
+    uploads = JSON.parse(ls('sl.photos') || '{}') || {};
     lines = (JSON.parse(ls('sl.pending') || '[]') || []).filter(function (l) { return l && l.id; });
     lines.forEach(function (l) { dirty[l.id] = 1; });
   } catch (e) { lines = []; }

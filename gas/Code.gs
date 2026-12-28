@@ -3,9 +3,11 @@
  *
  * 所有資料都在這份試算表，平板不存資料：
  *   「未歸還」　：現在誰借了什麼（每次借還自動重算）
- *   「庫存現況」：每個品項借出幾個、還剩幾個（自動重算）
+ *   「品項借出」：每個品項目前借出幾個（自動重算）
  *   「借用紀錄」：一次借用的每個品項一列
- *   「品項」　　：器材清單，可以在管理頁改，也可以直接改這張表（總數量留空＝不限制）
+ *   「照片」　　：在管理頁拍照上傳的器材照片
+ *   「品項」　　：器材清單，可以在管理頁改，也可以直接改這張表。「總數量」目前不使用，
+ *                 哪天要管庫存再填：填了就會顯示剩餘數並擋下超借
  *
  * 網頁應用程式網址寫在借還站程式裡（公開），所以：
  *   - 一般查詢只回傳遮蔽過的姓名（王○明），不含帳號、用途
@@ -15,10 +17,10 @@
  * 安裝：執行一次 setup() 授權 → 部署 → 網頁應用程式：執行身分「我」、誰可以存取「所有人」
  */
 
-var LOG = '借用紀錄', OPEN = '未歸還', STOCK = '庫存現況', ITEMS = '品項';
+var LOG = '借用紀錄', OPEN = '未歸還', STOCK = '品項借出', ITEMS = '品項', PHOTO = '照片';
 var HEAD = ['紀錄ID', '單號', '品項代號', '品項', '數量', '單位', '借用人', '帳號', '身分', '班級座號', '用途', '借出時間', '已還數量', '歸還時間', '狀態', '最後更新(ms)', '同步時間(ms)'];
 var C = { id: 0, loan: 1, item: 2, iname: 3, qty: 4, unit: 5, name: 6, email: 7, role: 8, cls: 9, memo: 10, outAt: 11, back: 12, inAt: 13, status: 14, updated: 15, synced: 16 };
-var ITEM_HEAD = ['代號', '分類', '圖示', '品項', '單位', '總數量（留空＝不限制）'];
+var ITEM_HEAD = ['代號', '分類', '圖示', '品項', '單位', '總數量（留空＝不管庫存）', '照片'];
 var RECENT_DAYS = 3;
 var DEFAULT_CONFIG = { school: '力行國小', title: '體育器材室', auth: 'google', classes: 8, stuDomain: 'stu.lsps.tp.edu.tw', tchDomain: 'lsps.tp.edu.tw', autoLogout: true };
 
@@ -38,6 +40,9 @@ var DEFAULT_ITEMS = [
   ['其他', '🍩', '軟飛盤(甜甜圈)', '個'], ['其他', '🎀', '頭帶', '個'], ['其他', '🐔', '叫叫雞', '個'], ['其他', '🏉', '橄欖球帶', '條']
 ];
 
+// 網站 img/ 裡有現成照片的品項；其他先用圖示，之後在管理頁拍照補上
+var HAS_PHOTO = 'i01 i02 i05 i06 i07 i08 i09 i10 i11 i12 i14 i15 i16 i17 i19 i20 i23 i24 i26 i28 i29 i31 i35 i39 i40 i42 i44'.split(' ');
+
 function setup() {
   var ss = getSs_();
   logSheet_(ss); itemSheet_(ss); adminPin_(); secret_();
@@ -52,6 +57,7 @@ function doGet(e) {
   try {
     var ss = getSs_();
     if (p.action === 'state') return out_(state_(ss));
+    if (p.action === 'photos') return out_({ ok: true, photos: photos_(ss) });
     return out_({ ok: true, app: 'sports-loan', api: 1, time: Date.now() });
   } catch (err) { return out_(fail_(err)); }
 }
@@ -64,7 +70,7 @@ function doPost(e) {
     lock.waitLock(20000);
     if (body.action === 'login') return out_(login_(String(body.pin || '')));
     var ss = getSs_(), admin = okToken_(body.token);
-    if (/^(log|config|setpin)$/.test(body.action || '') && !admin) return out_({ ok: false, auth: false, error: '請重新輸入管理密碼' });
+    if (/^(log|config|setpin|photo)$/.test(body.action || '') && !admin) return out_({ ok: false, auth: false, error: '請重新輸入管理密碼' });
 
     if (body.action === 'log') return out_(log_(ss, Number(body.days) || 0));
     if (body.action === 'setpin') {
@@ -77,6 +83,10 @@ function doPost(e) {
       if (body.config) saveConfig_(body.config);
       if (body.items) saveItems_(ss, body.items);
       rebuild_(ss);
+      return out_(state_(ss));
+    }
+    if (body.action === 'photo') {
+      savePhoto_(ss, String(body.id || ''), String(body.data || ''));
       return out_(state_(ss));
     }
     var saved = upsert_(ss, body.lines || [], admin);
@@ -233,13 +243,38 @@ function readItems_(ss) {
   if (n < 1) return [];
   return sh.getRange(2, 1, n, ITEM_HEAD.length).getValues().map(function (r) {
     var name = String(r[3]).trim(), qty = r[5] === '' ? null : Number(r[5]);
-    return { id: String(r[0]).trim() || name, cat: String(r[1]).trim() || '其他', icon: String(r[2]).trim() || '🏅', name: name, unit: String(r[4]).trim() || '個', qty: qty === null || !isFinite(qty) || qty < 0 ? null : Math.floor(qty) };
+    return { id: String(r[0]).trim() || name, cat: String(r[1]).trim() || '其他', icon: String(r[2]).trim() || '🏅', name: name, unit: String(r[4]).trim() || '個', qty: qty === null || !isFinite(qty) || qty < 0 ? null : Math.floor(qty), photo: photo_(r[6]) };
   }).filter(function (it) { if (!it.name || seen[it.id]) return false; seen[it.id] = 1; return true; });
+}
+
+// 照片欄：網站裡的 img/ 檔案、https 圖片網址，或 up:版本（存在「照片」工作表）
+function photo_(s) { s = String(s || '').trim(); return /^(up:\d{1,15}|img\/[\w.-]+|https:\/\/[^\s"'<>\\]{4,400})$/.test(s) ? s : ''; }
+
+function photoSheet_(ss) {
+  var sh = ss.getSheetByName(PHOTO);
+  if (!sh) { sh = ss.insertSheet(PHOTO); head_(sh, 1, ['代號', '版本', '照片資料（請勿修改）']); sh.getRange('A:C').setNumberFormat('@'); }
+  return sh;
+}
+function photos_(ss) {
+  var sh = photoSheet_(ss), n = sh.getLastRow() - 1, o = {};
+  if (n > 0) sh.getRange(2, 1, n, 3).getValues().forEach(function (r) { o[String(r[0])] = { v: String(r[1]), data: String(r[2]) }; });
+  return o;
+}
+function savePhoto_(ss, id, data) {
+  // 一格最多 5 萬字；畫面會先把照片縮小
+  if (!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(data) || data.length > 48000) throw new Error('照片格式不對或太大');
+  var items = itemSheet_(ss), n = items.getLastRow() - 1, at = -1;
+  items.getRange(2, 1, n, 1).getValues().forEach(function (r, i) { if (String(r[0]) === id) at = i; });
+  if (at < 0) throw new Error('找不到這個品項，請先儲存品項');
+  var sh = photoSheet_(ss), m = sh.getLastRow() - 1, row = m + 2, v = String(Date.now());
+  if (m > 0) sh.getRange(2, 1, m, 1).getValues().forEach(function (r, i) { if (String(r[0]) === id) row = i + 2; });
+  sh.getRange(row, 1, 1, 3).setValues([[id, v, data]]);
+  items.getRange(at + 2, 7).setValue('up:' + v);
 }
 
 function saveItems_(ss, items) {
   var rows = items.slice(0, 300).filter(function (it) { return it && String(it.name || '').trim(); }).map(function (it) {
-    return [safe_(it.id || Utilities.getUuid().slice(0, 8), 40), safe_(it.cat || '其他', 20), safe_(it.icon, 10), safe_(it.name, 40), safe_(it.unit || '個', 10), it.qty === null || it.qty === '' || it.qty === undefined ? '' : int_(it.qty, 0, 9999)];
+    return [safe_(it.id || Utilities.getUuid().slice(0, 8), 40), safe_(it.cat || '其他', 20), safe_(it.icon, 10), safe_(it.name, 40), safe_(it.unit || '個', 10), it.qty === null || it.qty === '' || it.qty === undefined ? '' : int_(it.qty, 0, 9999), photo_(it.photo)];
   });
   if (!rows.length) throw new Error('品項清單不能是空的');
   var sh = itemSheet_(ss);
@@ -279,9 +314,9 @@ function itemSheet_(ss) {
   if (!sh) {
     sh = ss.insertSheet(ITEMS);
     head_(sh, 1, ITEM_HEAD);
-    sh.getRange('A:E').setNumberFormat('@');
+    sh.getRange('A:E').setNumberFormat('@'); sh.getRange('G:G').setNumberFormat('@');
     sh.setColumnWidth(4, 170); sh.setColumnWidth(6, 180);
-    var rows = DEFAULT_ITEMS.map(function (d, i) { return ['i' + ('0' + (i + 1)).slice(-2), d[0], d[1], d[2], d[3], '']; });
+    var rows = DEFAULT_ITEMS.map(function (d, i) { var id = 'i' + ('0' + (i + 1)).slice(-2); return [id, d[0], d[1], d[2], d[3], '', HAS_PHOTO.indexOf(id) >= 0 ? 'img/' + id + '.jpg' : '']; });
     sh.getRange(2, 1, rows.length, ITEM_HEAD.length).setValues(rows);
   }
   return sh;
@@ -305,12 +340,14 @@ function rebuild_(ss) {
   table_(ss, OPEN, '更新時間：' + stamp + '　未歸還 ' + rows.length + ' 項（自動重算，請勿手動修改）',
     ['借用人', '班級座號', '身分', '品項', '未還數量', '單位', '借出時間', '逾期', '用途', '帳號'], rows, 7, function (r) { return r[7] ? '#FFE4E4' : '#FFFFFF'; });
 
-  var stock = readItems_(ss).map(function (it) {
-    var o = out[it.id] || 0;
-    return [safe_(it.cat, 20), safe_(it.name, 40), it.qty === null ? '' : it.qty, o, it.qty === null ? '' : it.qty - o, safe_(it.unit, 10)];
+  // 有填總數量才列出庫存欄位
+  var items = readItems_(ss), stocked = items.some(function (it) { return it.qty !== null; });
+  var stock = items.map(function (it) {
+    var o = out[it.id] || 0, r = [safe_(it.cat, 20), safe_(it.name, 40), o, safe_(it.unit, 10)];
+    return stocked ? r.concat(it.qty === null ? ['', ''] : [it.qty, it.qty - o]) : r;
   });
-  table_(ss, STOCK, '更新時間：' + stamp + '（自動重算；總數量請到「品項」工作表或借還站管理頁修改）',
-    ['分類', '品項', '總數量', '借出中', '在器材室', '單位'], stock, 0, function (r) { return r[3] ? '#FFF1E6' : '#FFFFFF'; });
+  table_(ss, STOCK, '更新時間：' + stamp + '（自動重算，請勿手動修改）',
+    ['分類', '品項', '借出中', '單位'].concat(stocked ? ['總數量', '在器材室'] : []), stock, 0, function (r) { return r[2] ? '#FFF1E6' : '#FFFFFF'; });
 }
 
 function table_(ss, name, note, head, rows, dateCol, color) {
