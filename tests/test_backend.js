@@ -70,7 +70,7 @@ ok('存品項後照片還在', m.post({ action: 'config', token: T, items: r.ite
 for (let i = 0; i < 8; i++) m.post({ action: 'login', pin: '0' });
 ok('連錯 8 次鎖住', /太多次/.test(m.post({ action: 'login', pin: '246810' }).error));
 // 第一版試算表（沒有照片欄、庫存現況）升級
-const v1 = create(); v1.setup();
+const v1 = require('./mock_server').create(); v1.setup();
 const its = v1.sheets.find(s => s.name === '品項'), stk = v1.sheets.find(s => s.name === '品項借出');
 its.cells = its.cells.map(x => x.slice(0, 6)); its.cells[1][3] = '改過名的籃球'; stk.name = '庫存現況';
 v1.setup();
