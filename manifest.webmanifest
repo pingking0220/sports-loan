@@ -1,0 +1,15 @@
+{
+  "name": "體育器材借還站",
+  "short_name": "器材借還",
+  "start_url": "./",
+  "scope": "./",
+  "display": "browser",
+  "background_color": "#F2FAF5",
+  "theme_color": "#1FA35B",
+  "lang": "zh-Hant",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
