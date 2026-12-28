@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>體育器材借還站管理說明</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Noto Sans TC',system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:#2B2B3A;background:#F2FAF5;line-height:1.75}
+main{max-width:800px;margin:0 auto;padding:20px 18px 40px}
+nav{display:flex;justify-content:space-between;margin-bottom:18px}nav a{color:#646880;font-size:14px;text-decoration:none;background:#fff;padding:8px 13px;border-radius:12px}
+h1{font-size:29px;font-weight:900;line-height:1.4}h1+p{color:#646880;margin-bottom:20px}
+section{background:#fff;border-radius:24px;padding:20px 22px;margin-bottom:14px}h2{font-size:21px;font-weight:900;margin-bottom:10px}
+ol,ul{padding-left:24px}li{margin-bottom:8px;font-size:16.5px}small{display:block;color:#646880;font-size:14.5px}
+.shot{display:block;width:100%;height:auto;border:1px solid #DCEBE2;border-radius:16px;margin:4px 0 16px}
+dl{display:grid;grid-template-columns:minmax(150px,auto) 1fr;gap:10px 18px;font-size:16.5px}dt{font-weight:700}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:18px}.who h3{font-size:17px;margin-bottom:6px}
+section a{color:#126B3B}
+footer{color:#646880;font-size:13.5px;text-align:center}footer a{color:inherit}
+@media(max-width:560px){dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:12px}.who{grid-template-columns:1fr}}
+@media print{body{background:#fff}nav{display:none}section{padding:8px 0;break-inside:avoid}.shot{max-width:440px}}
+</style>
+</head>
+<body><main>
+<nav><a href="https://pingking0220.github.io/">🏠 行政服務首頁</a><a href="./">器材借還站 →</a></nav>
+<h1>⚙️ 體育器材借還站管理說明</h1><p>給體育組：查紀錄、改品項、換照片都在平板或電腦上操作。</p>
+
+<section><h2>第一次接手</h2><ol>
+<li><b>向資訊組拿管理密碼</b></li>
+<li>在器材室的平板開<a href="./">借還站</a>，<b>加到主畫面</b>。</li>
+<li>按右上角的<b>「⚙️ 管理」</b>，輸入密碼。</li>
+<li>到「設定」<b>換成自己的密碼</b>。</li>
+<li>到「器材品項」<b>核對名稱和單位</b>，缺的補上，沒有的刪除。</li></ol></section>
+
+<section><h2>📋 借用紀錄</h2>
+<img class="shot" src="img/admin-log.jpg" width="780" height="526" alt="管理畫面的借用紀錄分頁，每一筆有歸還和作廢按鈕" loading="lazy">
+<dl><dt>查誰還沒還</dt><dd>看狀態欄。借用當天沒還完，隔天起標「逾期」。</dd>
+<dt>有人忘了按歸還</dt><dd>按那一筆的「歸還」，會一次全部還完。</dd>
+<dt>借錯了要取消</dt><dd>按「作廢」；按錯了可以再按「還原」。</dd>
+<dt>匯出紀錄</dt><dd>選好期間，按「匯出 Excel(CSV)」。</dd></dl></section>
+
+<section><h2>🏀 器材品項</h2>
+<img class="shot" src="img/admin-items.jpg" width="780" height="526" alt="管理畫面的器材品項分頁，每一項有換照片、調整順序和刪除按鈕" loading="lazy">
+<dl><dt>換照片</dt><dd>按 📷 拍照或選照片，馬上換上，不用另外儲存。</dd>
+<dt>改名稱、單位、順序</dt><dd>改完要按最下面的<b>「儲存品項」</b>。</dd>
+<dt>新增器材</dt><dd>按最下面的「＋ 新增品項」，填好後先儲存，再換照片。</dd>
+<dt>刪除器材</dt><dd>按「刪除」，再按「儲存品項」。</dd></dl></section>
+
+<section><h2>🔧 設定</h2>
+<img class="shot" src="img/admin-set.jpg" width="780" height="526" alt="管理畫面的設定分頁，可以更換管理密碼" loading="lazy">
+<dl><dt>換管理密碼</dt><dd>填 4～6 位數字，按「儲存設定」。</dd>
+<dt>自動登出 Google</dt><dd>請保持勾選，下一個人才不會用到前一個人的帳號。</dd></dl></section>
+
+<section><h2>⚠️ 請注意</h2><ul>
+<li><b>個人資料</b><small>管理頁、試算表和匯出檔都有師生姓名與帳號，請不要公開或轉傳。</small></li>
+<li><b>管理密碼</b><small>只給負責管理的人，換承辦人時請更換。連續輸錯 8 次會鎖 10 分鐘。</small></li>
+<li><b>借用紀錄試算表</b><small>平常看就好，要修改請用管理頁。「未歸還」和「品項借出」會自動重算，手動改會被蓋掉。</small></li>
+<li><b>沒有網路時</b><small>還是可以歸還，連上網路後會自動送出，這段期間請不要清除瀏覽器資料。借用要登入 Google，須等網路恢復。</small></li></ul></section>
+
+<section><h2>誰負責什麼</h2><div class="who">
+<div><h3>體育組</h3><ul><li>器材品項、照片和借用紀錄</li><li>催還逾期的器材</li><li>保管管理密碼</li></ul></div>
+<div><h3>資訊組</h3><ul><li>網站故障與改版</li><li>忘記管理密碼時重設</li><li>學校 Google 帳號登入問題</li></ul></div></div></section>
+
+<footer>畫面中的姓名和帳號都是示範資料　·　<a href="guide.html">給借用人的使用說明</a><br>系統問題請洽資訊組 <a href="mailto:it@lsps.tp.edu.tw">it@lsps.tp.edu.tw</a></footer>
+</main></body></html>

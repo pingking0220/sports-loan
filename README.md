@@ -6,6 +6,7 @@
 |---|---|
 | `index.html`、`app.js` | 借還站與管理頁 |
 | `guide.html` | 給老師、學生看的說明 |
+| `admin-guide.html` | 給體育組的管理說明 |
 | `img/` | 內建的器材照片（來源與授權列在 `guide.html`） |
 | `gas/Code.gs` | Google 試算表後端（Apps Script） |
 | `sw.js` | 離線快取；斷線時借還動作先暫存，連上再送 |
